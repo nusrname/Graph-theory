@@ -1,8 +1,13 @@
-﻿using System.Globalization;
-using System.Text.RegularExpressions;
+﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using UnityEditor;
+using UnityEngine;
 
-class Graph
+public class Graph
 {
     #region Fields
     private readonly Dictionary<string, Vertex> vertices = new();
@@ -37,24 +42,29 @@ class Graph
     /// <summary>
     /// Вершина графа
     /// </summary>
-    private class Vertex(string id)
+    private class Vertex
     {
-        public string Id { get; } = id;
+        public string Id { get; }
 
-        public Dictionary<string, Edge> Neighbours { get; } = [];
+        public Vertex(string id)
+        {
+            Id = id;
+        }
+
+        public Dictionary<string, Edge> Neighbours { get; } = new();
 
         public bool IsEqual(Vertex other)
         {
-            bool result = Id == other.Id;
+            if (other == null || Id != other.Id)
+                return false;
 
             foreach (var edgePair in Neighbours)
             {
-                if (other.Neighbours.TryGetValue(edgePair.Key, out var edgeValue))
-                    result &= edgePair.Value.IsEqual(edgeValue);
-                else result = false;
+                if (!other.Neighbours.TryGetValue(edgePair.Key, out Edge edgeValue) || !edgePair.Value.IsEqual(edgeValue))
+                    return false;
             }
 
-            return result;
+            return Neighbours.Count == other.Neighbours.Count;
         }
     }
 
@@ -74,9 +84,9 @@ class Graph
         /// <summary>
         /// Необязательная метка ребра
         /// </summary>
-        public string? Label { get; internal set; }
+        public string Label { get; internal set; }
 
-        internal Edge(string from, string to, double? weight = null, string? label = null)
+        internal Edge(string from, string to, double? weight = null, string label = null)
         {
             From = from;
             To = to;
@@ -86,7 +96,7 @@ class Graph
 
         public bool IsEqual(Edge other)
         {
-            return To == other.To && From == other.From && Weight == other.Weight && Label == other.Label;
+            return other != null && To == other.To && From == other.From && Weight == other.Weight && Label == other.Label;
         }
     }
     #endregion
@@ -143,7 +153,8 @@ class Graph
     /// <param name="other">Исходный граф</param>
     public Graph(Graph other)
     {
-        ArgumentNullException.ThrowIfNull(other);
+        if (other == null)
+            throw new ArgumentNullException(nameof(other));
 
         IsDirected = other.IsDirected;
         IsWeighted = other.IsWeighted;
@@ -165,7 +176,8 @@ class Graph
     /// <param name="weighted">Взвешенность</param>
     public Graph(IEnumerable<string> vertexIds, bool directed = true, bool weighted = false) : this(directed, weighted)
     {
-        ArgumentNullException.ThrowIfNull(vertexIds);
+        if (vertexIds == null)
+            throw new ArgumentNullException(nameof(vertexIds));
 
         foreach (string id in vertexIds)
             AddVertex(id);
@@ -174,6 +186,11 @@ class Graph
     #endregion
 
     #region Vertices
+
+    public List<string> GetVertices()
+    {
+        return vertices.Keys.OrderBy(id => id).ToList();
+    }
 
     /// <summary>
     /// Получить степень вершин
@@ -238,13 +255,13 @@ class Graph
     {
         //if (id < 0)
         //{
-        //    Console.WriteLine("Ошибка: id не может быть отрицательным");
+        //    Debug.LogWarning("Ошибка: id не может быть отрицательным");
         //    return false;
         //}
 
         if (vertices.ContainsKey(id))
         {
-            Console.WriteLine("Ошибка: вершина с таким id уже существует");
+            Debug.LogWarning("Ошибка: вершина с таким id уже существует");
             return false;
         }
 
@@ -260,7 +277,7 @@ class Graph
     {
         if (!vertices.ContainsKey(id))
         {
-            Console.WriteLine("Ошибка: такой вершины не существует");
+            Debug.LogWarning("Ошибка: такой вершины не существует");
             return false;
         }
 
@@ -337,7 +354,7 @@ class Graph
         return results;
     }
 
-    public List<string>? GetShortestCycle(string start)
+    public List<string> GetShortestCycle(string start)
     {
         if (!IsDirected)
             throw new InvalidOperationException("Поиск цикла предназначен для ориентированного графа.");
@@ -345,7 +362,7 @@ class Graph
         if (!vertices.ContainsKey(start))
             throw new ArgumentException($"Вершина {start} не существует.", nameof(start));
 
-        List<string>? shortestCycle = null;
+        List<string> shortestCycle = null;
         var path = new List<string> { start };
         var visited = new HashSet<string> { start };
 
@@ -721,6 +738,25 @@ class Graph
 
     #region Edges
 
+    public List<Edge> GetUniqueEdges()
+    {
+        var result = new List<Edge>();
+
+        foreach (var vertex in vertices.Values)
+        {
+            foreach (var edge in vertex.Neighbours.Values)
+            {
+                if (!IsDirected &&
+                    string.CompareOrdinal(edge.From, edge.To) > 0)
+                    continue;
+
+                result.Add(edge);
+            }
+        }
+
+        return result;
+    }
+
     /// <summary>
     /// Добавить ребро/дугу
     /// </summary>
@@ -731,7 +767,7 @@ class Graph
 
         if (vertices[from].Neighbours.ContainsKey(to))
         {
-            Console.WriteLine("Ошибка: ребро между ними существует");
+            Debug.LogWarning("Ошибка: ребро между ними существует");
             return false;
         }
 
@@ -757,7 +793,7 @@ class Graph
 
         if (!vertices[from].Neighbours.Remove(to))
         {
-            Console.WriteLine("Ошибка: ребра не существует");
+            Debug.LogWarning("Ошибка: ребра не существует");
             return false;
         }
 
@@ -782,7 +818,7 @@ class Graph
     {
         if (!IsWeighted)
         {
-            Console.WriteLine("Ошибка: граф невзвешенный");
+            Debug.LogWarning("Ошибка: граф невзвешенный");
             return false;
         }
 
@@ -791,7 +827,7 @@ class Graph
 
         if (!vertices.TryGetValue(from, out var vertex) || !vertex.Neighbours.TryGetValue(to, out var edge))
         {
-            Console.WriteLine("Ошибка: ребра не существует");
+            Debug.LogWarning("Ошибка: ребра не существует");
             return false;
         }
 
@@ -810,7 +846,7 @@ class Graph
     {
         if (!vertices.TryGetValue(from, out var vertex) || !vertex.Neighbours.TryGetValue(to, out var edge))
         {
-            Console.WriteLine("Ошибка: ребра не существует");
+            Debug.LogWarning("Ошибка: ребра не существует");
             return false;
         }
 
@@ -1019,8 +1055,8 @@ class Graph
             edges.Add(new FlowEdge(pair.Key.From, pair.Key.To, pair.Value, flow[pair.Key]));
         }
 
-        List<string> minCutSource = [.. reachable.OrderBy(id => id)];
-        List<string> minCutSink = [.. vertexIds.Where(id => !reachable.Contains(id))];
+        List<string> minCutSource = reachable.OrderBy(id => id).ToList();
+        List<string> minCutSink = vertexIds.Where(id => !reachable.Contains(id)).ToList();
 
         return new MaxFlowResult(maxFlow, edges, minCutSource, minCutSink);
     }
@@ -1034,10 +1070,10 @@ class Graph
     /// </summary>
     public void PrintAdjacencyList()
     {
-        Console.WriteLine($"Граф: {(IsDirected ? "ориентированный" : "неориентированный")}, " +
+        Debug.Log($"Граф: {(IsDirected ? "ориентированный" : "неориентированный")}, " +
             $"{(IsWeighted ? "взвешенный" : "невзвешенный")}");
 
-        Console.WriteLine($"Вершин: {VertexCount}, рёбер: {EdgeCount}");
+        Debug.Log($"Вершин: {VertexCount}, рёбер: {EdgeCount}");
 
         foreach (var vertex in vertices.Values.OrderBy(v => v.Id))
         {
@@ -1045,13 +1081,13 @@ class Graph
 
             if (vertex.Neighbours.Count == 0)
             {
-                Console.WriteLine("Нет рёбер");
+                Debug.Log("Нет рёбер");
                 continue;
             }
 
             var edges = vertex.Neighbours.Values.OrderBy(e => e.To).Select(FormatEdge);
 
-            Console.WriteLine(string.Join(", ", edges));
+            Debug.Log(string.Join(", ", edges));
         }
     }
 
@@ -1112,13 +1148,13 @@ class Graph
     {
         if (!vertices.ContainsKey(from))
         {
-            Console.WriteLine("Ошибка: стартовой вершины не существует");
+            Debug.LogWarning("Ошибка: стартовой вершины не существует");
             return false;
         }
 
         if (!vertices.ContainsKey(to))
         {
-            Console.WriteLine("Ошибка: конечной вершины не существует");
+            Debug.LogWarning("Ошибка: конечной вершины не существует");
             return false;
         }
 
@@ -1132,7 +1168,7 @@ class Graph
 
         if (!IsWeighted && weight.HasValue)
         {
-            Console.WriteLine("Ошибка: нельзя задать вес для невзвешенного графа");
+            Debug.LogWarning("Ошибка: нельзя задать вес для невзвешенного графа");
             return false;
         }
 
@@ -1146,7 +1182,7 @@ class Graph
     {
         if (double.IsNaN(weight) || double.IsInfinity(weight))
         {
-            Console.WriteLine("Ошибка: вес должен быть конечным числом");
+            Debug.LogWarning("Ошибка: вес должен быть конечным числом");
             return false;
         }
 
@@ -1166,13 +1202,98 @@ class Graph
         return result;
     }
 
-    public record PathResult(string Destination, List<string>? Path, int Distance);
-    public record SpanningTreeEdge(string From, string To, double Weight);
-    public record MinimumSpanningTreeResult(List<SpanningTreeEdge> Edges, double TotalWeight, bool IsConnected);
-    public record ShortestDistanceResult(string Destination, double? Distance);
-    public record WeightedPathResult(List<string>? Path, double? Distance);
-    public record FlowEdge(string From, string To, double Capacity, double Flow);
-    public record MaxFlowResult(double MaxFlow, List<FlowEdge> Edges, List<string>? MinCutSourceSide, List<string>? MinCutSinkSide);
+    public class PathResult
+    {
+        public string Destination { get; }
+        public List<string> Path { get; }
+        public int Distance { get; }
+
+        public PathResult(string destination, List<string> path, int distance)
+        {
+            Destination = destination;
+            Path = path;
+            Distance = distance;
+        }
+    }
+
+    public class SpanningTreeEdge
+    {
+        public string From { get; }
+        public string To { get; }
+        public double Weight { get; }
+        public SpanningTreeEdge(string from, string to, double weight)
+        {
+            From = from;
+            To = to;
+            Weight = weight;
+        }
+    }
+
+    public class MinimumSpanningTreeResult
+    {
+        public List<SpanningTreeEdge> Edges { get; }
+        public double TotalWeight { get; }
+        public bool IsConnected { get; }
+        public MinimumSpanningTreeResult(List<SpanningTreeEdge> edges, double totalWeight, bool isConnected)
+        {
+            Edges = edges;
+            TotalWeight = totalWeight;
+            IsConnected = isConnected;
+        }
+    }
+
+    public class ShortestDistanceResult
+    {
+        public string Destination { get; }
+        public double? Distance { get; }
+        public ShortestDistanceResult(string destination, double? distance)
+        {
+            Destination = destination;
+            Distance = distance;
+        }
+    }
+
+    public class WeightedPathResult
+    {
+        public List<string> Path { get; }
+        public double? Distance { get; }
+        public WeightedPathResult(List<string> path, double? distance)
+        {
+            Path = path;
+            Distance = distance;
+        }
+    }
+
+    public class FlowEdge
+    {
+        public string From { get; }
+        public string To { get; }
+        public double Capacity { get; }
+        public double Flow { get; }
+
+        public FlowEdge(string from, string to, double capacity, double flow)
+        {
+            From = from;
+            To = to;
+            Capacity = capacity;
+            Flow = flow;
+        }
+    }
+
+    public class MaxFlowResult
+    {
+        public double MaxFlow { get; }
+        public List<FlowEdge> Edges { get; }
+        public List<string> MinCutSourceSide { get; }
+        public List<string> MinCutSinkSide { get; }
+        public MaxFlowResult(double maxFlow, List<FlowEdge> edges, List<string> minCutSourceSide, List<string> minCutSinkSide)
+        {
+            MaxFlow = maxFlow;
+            Edges = edges;
+            MinCutSourceSide = minCutSourceSide;
+            MinCutSinkSide = minCutSinkSide;
+        }
+    }
 
     #endregion
 
@@ -1209,8 +1330,7 @@ class Graph
         if (string.IsNullOrWhiteSpace(neighboursText))
             return;
 
-        var neighbours = neighboursText.Split(';',
-            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var neighbours = neighboursText.Split(';', StringSplitOptions.RemoveEmptyEntries);
 
         foreach (var neighbourText in neighbours)
             ParseEdge(id, neighbourText);
@@ -1218,14 +1338,15 @@ class Graph
 
     private void ParseEdge(string from, string text)
     {
-        var match = Regex.Match(text, @"^(?<to>\d+)" +
+        var match = Regex.Match(text,
+            @"^(?<to>[^{}\[\]]+?)" +
             @"(?:\s*\[(?<weight>[+-]?(?:\d+(?:\.\d*)?|\.\d+))\])?" +
             @"(?:\s*\{(?<label>.*)\})?$");
 
         if (!match.Success)
             throw new FormatException($"Ошибка: некорректное ребро {text}");
 
-        string to = match.Groups["to"].Value;
+        string to = match.Groups["to"].Value.Trim();
         double? weight = null;
 
         if (match.Groups["weight"].Success)
