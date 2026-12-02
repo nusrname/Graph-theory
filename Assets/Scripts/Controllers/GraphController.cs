@@ -2,15 +2,37 @@ using UnityEngine;
 
 public class GraphController : MonoBehaviour
 {
-    // Start is called once before the first execution of Update after the MonoBehaviour is created
-    void Start()
+    public Graph CurrentGraph { get; private set; }
+
+    [SerializeField] private GraphFileManager fileManager;
+    [SerializeField] private GraphRenderer graphRenderer;
+
+    private void OnEnable()
     {
-        
+        if (fileManager != null)
+            fileManager.OnGraphLoaded += SetGraph;
     }
 
-    // Update is called once per frame
-    void Update()
+    private void OnDisable()
     {
-        
+        if (fileManager != null)
+            fileManager.OnGraphLoaded -= SetGraph;
+    }
+
+    public void SetGraph(Graph graph)
+    {
+        if (graph == null)
+            return;
+
+        if (graphRenderer == null)
+        {
+            Debug.LogError("GraphRenderer не назначен.");
+            return;
+        }
+
+        CurrentGraph = graph;
+        graphRenderer.Render(graph);
+
+        Debug.Log($"Текущий граф обновлён. Вершины: {graph.VertexCount}, рёбра: {graph.EdgeCount}");
     }
 }

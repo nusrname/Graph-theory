@@ -1,16 +1,33 @@
+using TMPro;
 using UnityEngine;
 
 public class VertexView : MonoBehaviour
 {
-    // Start is called once before the first execution of Update after the MonoBehaviour is created
-    void Start()
+    [SerializeField] private TMP_Text idText;
+    [SerializeField] private SpriteRenderer outlineRenderer;
+    [SerializeField] private SpriteRenderer fillRenderer;
+    public string Id { get; }
+
+    public Graph.Vertex Content { get; private set; }
+
+    public void Initialize(Graph.Vertex vertex, Vector2 position)
     {
-        
+        Content = vertex;
+
+        transform.localPosition = position;
+
+        if (idText != null)
+        {
+            idText.text = vertex.Id;
+
+            if (idText.TryGetComponent<MeshRenderer>(out var textRenderer))
+                textRenderer.sortingOrder = 11;
+        }
     }
 
-    // Update is called once per frame
-    void Update()
+    public void SetSelected(bool selected)
     {
-        
+        if (fillRenderer != null)
+            fillRenderer.color = selected ? new Color(0.85f, 0.60f, 0.21f) : Color.white;
     }
 }

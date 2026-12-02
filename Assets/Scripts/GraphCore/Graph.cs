@@ -42,7 +42,7 @@ public class Graph
     /// <summary>
     /// Вершина графа
     /// </summary>
-    private class Vertex
+    public class Vertex
     {
         public string Id { get; }
 
@@ -187,9 +187,14 @@ public class Graph
 
     #region Vertices
 
-    public List<string> GetVertices()
+    public List<string> GetNames()
     {
         return vertices.Keys.OrderBy(id => id).ToList();
+    }
+
+    public List<Vertex> GetVertices()
+    {
+        return vertices.Values.OrderBy(vert => vert.Id).ToList();
     }
 
     /// <summary>
@@ -298,7 +303,7 @@ public class Graph
             throw new ArgumentException($"Вершина {start} не существует.", nameof(start));
 
         var distance = new Dictionary<string, int>();
-        var previous = new Dictionary<string, string?>();
+        var previous = new Dictionary<string, string>();
         var queue = new Queue<string>();
 
         foreach (string vertex in vertices.Keys)
@@ -339,7 +344,7 @@ public class Graph
             }
 
             var path = new List<string>();
-            string? current = destination;
+            string current = destination;
 
             while (current != null)
             {
@@ -508,7 +513,7 @@ public class Graph
 
         while (visited.Count < vertices.Count)
         {
-            string? current = null;
+            string current = null;
             double minDistance = double.PositiveInfinity;
 
             foreach (string vertex in vertices.Keys)
@@ -582,7 +587,7 @@ public class Graph
         }
 
         var distance = vertexIds.ToDictionary(vertex => vertex, _ => double.PositiveInfinity);
-        var previous = vertexIds.ToDictionary(vertex => vertex, _ => (string?)null);
+        var previous = vertexIds.ToDictionary(vertex => vertex, _ => (string)null);
 
         distance[start] = 0;
 
@@ -634,7 +639,7 @@ public class Graph
             return new WeightedPathResult(null, null);
 
         var path = new List<string>();
-        string? current = finish;
+        string current = finish;
 
         while (current != null)
         {
@@ -760,7 +765,7 @@ public class Graph
     /// <summary>
     /// Добавить ребро/дугу
     /// </summary>
-    public bool AddEdge(string from, string to, double? weight = null, string? label = null)
+    public bool AddEdge(string from, string to, double? weight = null, string label = null)
     {
         if (!ValidateEdge(from, to, weight))
             return false;
@@ -842,7 +847,7 @@ public class Graph
     /// <summary>
     /// Установить метку
     /// </summary>
-    public bool SetLabel(string from, string to, string? label)
+    public bool SetLabel(string from, string to, string label)
     {
         if (!vertices.TryGetValue(from, out var vertex) || !vertex.Neighbours.TryGetValue(to, out var edge))
         {
@@ -1107,8 +1112,10 @@ public class Graph
 
         foreach (var vertex in vertices.Values.OrderBy(v => v.Id))
         {
-            string neighbours = string.Join("; ",
-                vertex.Neighbours.Values.OrderBy(e => e.To).Select(FormatEdge));
+            var edges = vertex.Neighbours.Values
+                .Where(e => IsDirected || string.CompareOrdinal(e.From, e.To) <= 0);
+
+            string neighbours = string.Join("; ", vertex.Neighbours.Values.OrderBy(e => e.To).Select(FormatEdge));
             lines.Add(vertex.Id + ": " + neighbours);
         }
 
@@ -1360,7 +1367,7 @@ public class Graph
             weight = parsedWeight;
         }
 
-        string? label = match.Groups["label"].Success ? match.Groups["label"].Value : null;
+        string label = match.Groups["label"].Success ? match.Groups["label"].Value : null;
 
         // в неориентированном записываем рёбра лишь по 1 разу
         //if (!IsDirected)
