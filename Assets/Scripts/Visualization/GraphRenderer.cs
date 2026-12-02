@@ -12,8 +12,18 @@ public class GraphRenderer : MonoBehaviour
 
     [Header("Layout")]
     [SerializeField] private float layoutRadius = 4f;
+    [SerializeField] private int layoutIterations = 200;
+    [SerializeField] private float layoutSpacing = 4f;
+    private Graph currentGraph;
+
+    private GraphLayout graphLayout;
 
     private readonly Dictionary<string, VertexView> vertexViews = new();
+
+    private void Awake()
+    {
+        graphLayout = new GraphLayout(layoutIterations, layoutSpacing);
+    }
 
     public void Render(Graph graph)
     {
@@ -27,20 +37,18 @@ public class GraphRenderer : MonoBehaviour
         }
 
         Clear();
+        currentGraph = graph;
 
         Transform parent = graphParent != null ? graphParent : transform;
         List<Graph.Vertex> vertices = graph.GetVertices();
 
         // Создание вершин.
-        for (int i = 0; i < vertices.Count; i++)
+        Dictionary<string, Vector2> positions = graphLayout.CalculateLayout(graph);
+
+        foreach (var vertex in vertices)
         {
-            Graph.Vertex vertex = vertices[i];
-            float angle = 2f * Mathf.PI * i / vertices.Count;
-            Vector2 position = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * layoutRadius;
-
             VertexView view = Instantiate(vertexPrefab, parent);
-            view.Initialize(vertex, position);
-
+            view.Initialize(vertex, positions[vertex.Id]);
             vertexViews.Add(vertex.Id, view);
         }
 
@@ -52,6 +60,20 @@ public class GraphRenderer : MonoBehaviour
 
             EdgeView edgeView = Instantiate(edgePrefab, parent);
             edgeView.Initialize(edge, from, to, graph.IsDirected);
+        }
+    }
+
+    public void Relayout()
+    {
+        if (currentGraph == null)
+            return;
+
+        Dictionary<string, Vector2> positions = graphLayout.CalculateLayout(currentGraph);
+
+        foreach (var pair in positions)
+        {
+            if (vertexViews.TryGetValue(pair.Key, out VertexView view))
+                view.SetPosition(pair.Value);
         }
     }
 

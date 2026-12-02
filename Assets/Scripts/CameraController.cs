@@ -14,6 +14,7 @@ public class CameraController : MonoBehaviour
 
     private Camera cam;
     private Vector3 previousMousePosition;
+    private bool isPanning;
 
     private void Awake()
     {
@@ -28,10 +29,23 @@ public class CameraController : MonoBehaviour
 
     private void HandleMovement()
     {
-        if (Mouse.current.leftButton.wasPressedThisFrame)
-            previousMousePosition = Mouse.current.position.ReadValue();
+        if (Mouse.current == null)
+            return;
 
-        if (!Mouse.current.leftButton.isPressed)
+        if (Mouse.current.leftButton.wasPressedThisFrame)
+        {
+            Vector2 mousePosition = Mouse.current.position.ReadValue();
+            Vector3 screenPosition = new(mousePosition.x, mousePosition.y, -cam.transform.position.z);
+            Vector3 worldPosition = cam.ScreenToWorldPoint(screenPosition);
+
+            isPanning = Physics2D.OverlapPoint(worldPosition) == null;
+            previousMousePosition = mousePosition;
+        }
+
+        if (Mouse.current.leftButton.wasReleasedThisFrame)
+            isPanning = false;
+
+        if (!isPanning || !Mouse.current.leftButton.isPressed)
             return;
 
         Vector2 currentMousePosition = Mouse.current.position.ReadValue();

@@ -6,6 +6,7 @@ public class VertexView : MonoBehaviour
     [SerializeField] private TMP_Text idText;
     [SerializeField] private SpriteRenderer outlineRenderer;
     [SerializeField] private SpriteRenderer fillRenderer;
+
     public string Id { get; }
 
     public Graph.Vertex Content { get; private set; }
@@ -14,7 +15,7 @@ public class VertexView : MonoBehaviour
     {
         Content = vertex;
 
-        transform.localPosition = position;
+        SetPosition(position);
 
         if (idText != null)
         {
@@ -29,5 +30,10 @@ public class VertexView : MonoBehaviour
     {
         if (fillRenderer != null)
             fillRenderer.color = selected ? new Color(0.85f, 0.60f, 0.21f) : Color.white;
+    }
+
+    public void SetPosition(Vector2 position)
+    {
+        transform.localPosition = position;
     }
 }
