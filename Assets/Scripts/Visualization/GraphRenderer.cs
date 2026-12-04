@@ -14,6 +14,11 @@ public class GraphRenderer : MonoBehaviour
     [SerializeField] private float layoutRadius = 4f;
     [SerializeField] private int layoutIterations = 200;
     [SerializeField] private float layoutSpacing = 4f;
+
+    [Header("Edge Layout")]
+    [SerializeField] private float edgeCurveOffset = 0.6f;
+    [SerializeField] private float loopSpacing = 0.35f;
+
     private Graph currentGraph;
 
     private GraphLayout graphLayout;
@@ -22,7 +27,7 @@ public class GraphRenderer : MonoBehaviour
 
     private void Awake()
     {
-        graphLayout = new GraphLayout(layoutIterations, layoutSpacing);
+        graphLayout = new GraphLayout(layoutIterations, layoutSpacing, 0.03f, 10f);
     }
 
     public void Render(Graph graph)
@@ -53,13 +58,59 @@ public class GraphRenderer : MonoBehaviour
         }
 
         // Создание рёбер.
-        foreach (Graph.Edge edge in graph.GetUniqueEdges())
+        var edges = graph.GetUniqueEdges();
+        var bidirectionalPairs = new HashSet<(string, string)>();
+
+        if (graph.IsDirected)
         {
-            if (!vertexViews.TryGetValue(edge.From, out VertexView from) || (!vertexViews.TryGetValue(edge.To, out VertexView to)))
+            var edgePairs = new HashSet<(string, string)>();
+
+            foreach (var edge in edges)
+                edgePairs.Add((edge.From, edge.To));
+
+            foreach (var edge in edges)
+            {
+                if (edge.From != edge.To && edgePairs.Contains((edge.To, edge.From)))
+                {
+                    string a = edge.From;
+                    string b = edge.To;
+
+                    if (string.CompareOrdinal(a, b) > 0)
+                        (a, b) = (b, a);
+
+                    bidirectionalPairs.Add((a, b));
+                }
+            }
+        }
+
+        var loopCounts = new Dictionary<string, int>();
+
+        foreach (Graph.Edge edge in edges)
+        {
+            if (!vertexViews.TryGetValue(edge.From, out VertexView from) || !vertexViews.TryGetValue(edge.To, out VertexView to))
                 continue;
 
             EdgeView edgeView = Instantiate(edgePrefab, parent);
-            edgeView.Initialize(edge, from, to, graph.IsDirected);
+
+            if (edge.From == edge.To)
+            {
+                loopCounts.TryGetValue(edge.From, out int loopIndex);
+                loopCounts[edge.From] = loopIndex + 1;
+
+                edgeView.Initialize(edge, from, to, graph.IsDirected, 0f, loopIndex, loopSpacing);
+            }
+            else
+            {
+                string a = edge.From;
+                string b = edge.To;
+
+                if (string.CompareOrdinal(a, b) > 0)
+                    (a, b) = (b, a);
+
+                float curve = bidirectionalPairs.Contains((a, b)) ? edgeCurveOffset : 0f;
+
+                edgeView.Initialize(edge, from, to, graph.IsDirected, curve);
+            }
         }
     }
 

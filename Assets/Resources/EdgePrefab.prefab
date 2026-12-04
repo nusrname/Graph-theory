@@ -249,9 +249,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::EdgeView
   edgeWidth: 0.04
   vertexRadius: 0.35
+  curveSegments: 24
   arrowTransform: {fileID: 2845472307964532028}
   arrowLength: 0.5
   arrowOffset: 0.25
+  loopWidth: 0.95
+  loopHeight: 1.4
+  loopSpacing: 0.45
   weightText: {fileID: 1601634874872319958}
 --- !u!1 &9123371943791613030
 GameObject:

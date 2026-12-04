@@ -7,12 +7,14 @@ public class GraphLayout
     private readonly int iterations;
     private readonly float spacing;
     private readonly float centerForce;
+    private readonly float maxRadius;
 
-    public GraphLayout(int iterations = 200, float spacing = 1f, float centerForce = 0.05f)
+    public GraphLayout(int iterations = 300, float spacing = 4f, float centerForce = 0.03f, float maxRadius = 25f)
     {
         this.iterations = iterations;
         this.spacing = spacing;
         this.centerForce = centerForce;
+        this.maxRadius = maxRadius;
     }
 
     public Dictionary<string, Vector2> CalculateLayout(Graph graph)
@@ -27,19 +29,33 @@ public class GraphLayout
         if (count == 0)
             return positions;
 
-        // Начальное размещение по окружности.
-        float initialRadius = Mathf.Max(1f, Mathf.Sqrt(count) * spacing);
+        float k = spacing;
+        float initialRadius = Mathf.Max(k, Mathf.Sqrt(count) * k * 0.5f);
 
+        // Начальное размещение.
         for (int i = 0; i < count; i++)
         {
             float angle = 2f * Mathf.PI * i / count;
-            string id = vertices[i].Id;
-
-            positions[id] = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * initialRadius;
+            float radius = initialRadius * Random.Range(0.95f, 1.05f);
+            positions[vertices[i].Id] = new Vector2(Mathf.Cos(angle) * radius, Mathf.Sin(angle) * radius);
         }
 
-        float area = Mathf.Pow(initialRadius * 2f, 2f);
-        float k = Mathf.Sqrt(area / count);
+        // Для расчёта сил используем уникальные пары вершин.
+        var connectedPairs = new HashSet<(string, string)>();
+
+        foreach (var edge in edges)
+        {
+            if (edge.From == edge.To)
+                continue;
+
+            string a = edge.From;
+            string b = edge.To;
+
+            if (string.CompareOrdinal(a, b) > 0)
+                (a, b) = (b, a);
+
+            connectedPairs.Add((a, b));
+        }
 
         for (int iteration = 0; iteration < iterations; iteration++)
         {
@@ -67,29 +83,27 @@ public class GraphLayout
             }
 
             // Притяжение связанных вершин.
-            foreach (var edge in edges)
+            foreach (var pair in connectedPairs)
             {
-                if (edge.From == edge.To)
-                    continue;
-
-                Vector2 delta = positions[edge.To] - positions[edge.From];
+                Vector2 delta = positions[pair.Item2] - positions[pair.Item1];
                 float distance = Mathf.Max(delta.magnitude, 0.01f);
 
                 Vector2 force = delta.normalized * (distance * distance / k);
 
-                forces[edge.From] += force;
-                forces[edge.To] -= force;
+                forces[pair.Item1] += force;
+                forces[pair.Item2] -= force;
             }
 
-            // Ограничение перемещения и притяжение к центру.
-            float temperature = initialRadius * (1f - (float)iteration / iterations);
+            // Ограничение перемещения и центрирование.
+            float progress = (float)iteration / iterations;
+            float temperature = k * (1f - progress);
 
             foreach (var vertex in vertices)
             {
                 string id = vertex.Id;
                 Vector2 position = positions[id];
 
-                forces[id] -= position * centerForce;
+                forces[id] -= position * centerForce * (1f + position.magnitude / maxRadius);
 
                 Vector2 force = forces[id];
                 float magnitude = force.magnitude;
@@ -102,15 +116,12 @@ public class GraphLayout
             }
         }
 
-        // Нормализация размера результата.
-        float maxDistance = positions.Values.Max(p => p.magnitude);
-
-        if (maxDistance > 0.001f)
+        foreach (string id in positions.Keys.ToList())
         {
-            float scale = spacing / maxDistance;
+            Vector2 position = positions[id];
 
-            foreach (string id in positions.Keys.ToList())
-                positions[id] *= scale;
+            if (position.magnitude > maxRadius)
+                positions[id] = position.normalized * maxRadius;
         }
 
         return positions;

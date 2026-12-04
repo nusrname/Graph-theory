@@ -1105,22 +1105,18 @@ public class Graph
         if (string.IsNullOrWhiteSpace(fileName))
             throw new ArgumentException("Имя файла не может быть пустым");
 
-        var lines = new List<string>
-        {
-            $"directed={IsDirected} weighted={IsWeighted}"
-        };
+        var lines = new List<string> { $"directed={IsDirected} weighted={IsWeighted}" };
 
         foreach (var vertex in vertices.Values.OrderBy(v => v.Id))
         {
-            var edges = vertex.Neighbours.Values
-                .Where(e => IsDirected || string.CompareOrdinal(e.From, e.To) <= 0);
-
-            string neighbours = string.Join("; ", vertex.Neighbours.Values.OrderBy(e => e.To).Select(FormatEdge));
+            var edges = vertex.Neighbours.Values.Where(e => IsDirected || string.CompareOrdinal(e.From, e.To) <= 0);
+            string neighbours = string.Join("; ", edges.OrderBy(e => e.To).Select(FormatEdge));
             lines.Add(vertex.Id + ": " + neighbours);
         }
 
         File.WriteAllLines(fileName, lines);
     }
+
 
     #endregion
 
