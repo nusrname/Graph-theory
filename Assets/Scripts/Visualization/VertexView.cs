@@ -7,12 +7,13 @@ public class VertexView : MonoBehaviour
     [SerializeField] private SpriteRenderer outlineRenderer;
     [SerializeField] private SpriteRenderer fillRenderer;
 
-    public string Id { get; }
+    public string Id { get; private set; }
 
     public Graph.Vertex Content { get; private set; }
 
     public void Initialize(Graph.Vertex vertex, Vector2 position)
     {
+        Id = vertex.Id;
         Content = vertex;
 
         SetPosition(position);

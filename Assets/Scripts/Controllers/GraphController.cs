@@ -48,10 +48,13 @@ public class GraphController : MonoBehaviour
         if (CurrentGraph == null || string.IsNullOrWhiteSpace(id))
             return false;
 
-        if (!CurrentGraph.RemoveVertex(id.Trim()))
+        id = id.Trim();
+
+        if (!CurrentGraph.RemoveVertex(id))
             return false;
 
-        Refresh();
+        graphRenderer.RemoveVertex(id);
+        OnGraphChanged?.Invoke();
         return true;
     }
 
@@ -72,10 +75,14 @@ public class GraphController : MonoBehaviour
         if (CurrentGraph == null || string.IsNullOrWhiteSpace(from) || string.IsNullOrWhiteSpace(to))
             return false;
 
-        if (!CurrentGraph.RemoveEdge(from.Trim(), to.Trim()))
+        from = from.Trim();
+        to = to.Trim();
+
+        if (!CurrentGraph.RemoveEdge(from, to))
             return false;
 
-        Refresh();
+        graphRenderer.RemoveEdge(from, to);
+        OnGraphChanged?.Invoke();
         return true;
     }
 

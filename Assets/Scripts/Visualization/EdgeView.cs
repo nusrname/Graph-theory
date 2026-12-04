@@ -22,6 +22,10 @@ public class EdgeView : MonoBehaviour
     [Header("Weight")]
     [SerializeField] private TMP_Text weightText;
 
+    private Color defaultLineColor;
+    private Color defaultArrowColor;
+    private SpriteRenderer arrowRenderer;
+
     private LineRenderer lineRenderer;
     private VertexView from;
     private VertexView to;
@@ -42,6 +46,15 @@ public class EdgeView : MonoBehaviour
         lineRenderer.numCapVertices = 4;
         lineRenderer.numCornerVertices = 4;
         lineRenderer.sortingOrder = 0;
+
+        defaultLineColor = lineRenderer.startColor;
+
+        if (arrowTransform != null)
+        {
+            arrowRenderer = arrowTransform.GetComponent<SpriteRenderer>();
+            if (arrowRenderer != null)
+                defaultArrowColor = arrowRenderer.color;
+        }
     }
 
     public void Initialize(Graph.Edge edge, VertexView fromVertex, VertexView toVertex, bool directed,
@@ -229,5 +242,45 @@ public class EdgeView : MonoBehaviour
     {
         float u = 1f - t;
         return 3f * u * u * (b - a) + 6f * u * t * (c - b) + 3f * t * t * (d - c);
+    }
+
+    public void SetSelected(bool selected)
+    {
+        Color color = selected ? new Color(0.85f, 0.60f, 0.21f) : defaultLineColor;
+        lineRenderer.startColor = color;
+        lineRenderer.endColor = color;
+
+        if (arrowRenderer != null)
+            arrowRenderer.color = selected ? new Color(0.85f, 0.60f, 0.21f) : defaultArrowColor;
+    }
+
+    public float GetScreenDistance(Vector2 screenPoint, Camera camera)
+    {
+        if (lineRenderer == null || camera == null || lineRenderer.positionCount < 2)
+            return float.MaxValue;
+
+        Vector3 previous = camera.WorldToScreenPoint(lineRenderer.GetPosition(0));
+        float minDistance = float.MaxValue;
+
+        for (int i = 1; i < lineRenderer.positionCount; i++)
+        {
+            Vector3 current = camera.WorldToScreenPoint(lineRenderer.GetPosition(i));
+            minDistance = Mathf.Min(minDistance, DistanceToSegment(screenPoint, previous, current));
+            previous = current;
+        }
+
+        return minDistance;
+    }
+
+    private float DistanceToSegment(Vector2 point, Vector2 a, Vector2 b)
+    {
+        Vector2 ab = b - a;
+        float length = ab.sqrMagnitude;
+
+        if (length < 0.001f)
+            return Vector2.Distance(point, a);
+
+        float t = Mathf.Clamp01(Vector2.Dot(point - a, ab) / length);
+        return Vector2.Distance(point, a + ab * t);
     }
 }
