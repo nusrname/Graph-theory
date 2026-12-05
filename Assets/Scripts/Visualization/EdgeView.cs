@@ -47,7 +47,7 @@ public class EdgeView : MonoBehaviour
         lineRenderer.numCornerVertices = 4;
         lineRenderer.sortingOrder = 0;
 
-        defaultLineColor = lineRenderer.startColor;
+        defaultLineColor = lineRenderer.material.color;
 
         if (arrowTransform != null)
         {
@@ -247,8 +247,7 @@ public class EdgeView : MonoBehaviour
     public void SetSelected(bool selected)
     {
         Color color = selected ? new Color(0.85f, 0.60f, 0.21f) : defaultLineColor;
-        lineRenderer.startColor = color;
-        lineRenderer.endColor = color;
+        lineRenderer.material.color = color;
 
         if (arrowRenderer != null)
             arrowRenderer.color = selected ? new Color(0.85f, 0.60f, 0.21f) : defaultArrowColor;

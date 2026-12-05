@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Globalization;
 using TMPro;
 using UnityEngine;
@@ -23,6 +24,8 @@ public class GraphEditorUI : MonoBehaviour
     [Header("Output")]
     [SerializeField] private TMP_Text statusText;
     [SerializeField] private TMP_Text graphInfoText;
+
+    private Coroutine fadeCoroutine;
 
     private void OnEnable()
     {
@@ -177,8 +180,46 @@ public class GraphEditorUI : MonoBehaviour
 
     private void ShowStatus(string message)
     {
-        if (statusText != null)
-            statusText.text = message;
+        if (statusText == null)
+            return;
+
+        if (fadeCoroutine != null)
+            StopCoroutine(fadeCoroutine);
+
+        statusText.text = message;
+
+        Color color = statusText.color;
+        color.a = 1f;
+        statusText.color = color;
+
+        fadeCoroutine = StartCoroutine(FadeText());
+    }
+
+    private IEnumerator FadeText()
+    {
+        float duration = 5f;
+        float elapsed = 0f;
+        float startAlpha = 1f;
+
+        while (elapsed < duration)
+        {
+            elapsed += Time.deltaTime;
+
+            float t = elapsed / duration;
+            float alpha = Mathf.Exp(-5f * t);
+
+            Color color = statusText.color;
+            color.a = startAlpha * alpha;
+            statusText.color = color;
+
+            yield return null;
+        }
+
+        Color finalColor = statusText.color;
+        finalColor.a = 0f;
+        statusText.color = finalColor;
+
+        fadeCoroutine = null;
     }
 
     private void UpdateGraphInfo()
