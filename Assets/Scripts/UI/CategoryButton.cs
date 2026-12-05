@@ -8,6 +8,7 @@ public class CategoryButton : MonoBehaviour
 
     private void Start()
     {
+        Hide();
         toggleButton.onClick.AddListener(() =>
         {
             if (Content.gameObject.activeSelf)

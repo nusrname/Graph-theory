@@ -33,7 +33,13 @@ public class GraphController : MonoBehaviour
 
     public bool AddVertex(string id)
     {
-        if (CurrentGraph == null || string.IsNullOrWhiteSpace(id))
+        if (CurrentGraph == null)
+        {
+            CurrentGraph = new Graph();
+            return AddVertex(id);
+        }
+
+        if (string.IsNullOrWhiteSpace(id))
             return false;
 
         if (!CurrentGraph.AddVertex(id.Trim()))
