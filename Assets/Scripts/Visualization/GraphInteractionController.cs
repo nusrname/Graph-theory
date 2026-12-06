@@ -18,6 +18,8 @@ public class GraphInteractionController : MonoBehaviour
     private bool isDragging;
     private Vector3 dragOffset;
 
+    public bool IsVisualizing { get; private set; }
+
     private void Awake()
     {
         if (cam == null)
@@ -38,12 +40,15 @@ public class GraphInteractionController : MonoBehaviour
         if (Mouse.current.leftButton.wasReleasedThisFrame)
             EndDrag();
 
-        if (Keyboard.current != null && Keyboard.current.deleteKey.wasPressedThisFrame)
+        if (!IsVisualizing && Keyboard.current != null && Keyboard.current.deleteKey.wasPressedThisFrame)
             RemoveSelected();
     }
 
     private void BeginInteraction()
     {
+        if (IsVisualizing)
+            return;
+
         if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())
             return;
 
@@ -150,5 +155,13 @@ public class GraphInteractionController : MonoBehaviour
         worldPosition.z = 0f;
 
         return worldPosition;
+    }
+
+    public void SetVisualizationLock(bool locked)
+    {
+        IsVisualizing = locked;
+
+        if (locked)
+            ClearSelection();
     }
 }

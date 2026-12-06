@@ -297,7 +297,7 @@ public class Graph
     /// Обход в ширину от заданной вершины
     /// </summary>
     /// <returns>Данные о путях из вершины к остальным</returns>
-    public List<PathResult> GetShortestPaths(string start)
+    public IEnumerable<AlgorithmStep> GetShortestPathsSteps(string start)
     {
         if (!vertices.ContainsKey(start))
             throw new ArgumentException($"Вершина {start} не существует.", nameof(start));
@@ -305,6 +305,7 @@ public class Graph
         var distance = new Dictionary<string, int>();
         var previous = new Dictionary<string, string>();
         var queue = new Queue<string>();
+        var details = new List<string>();
 
         foreach (string vertex in vertices.Keys)
         {
@@ -314,49 +315,49 @@ public class Graph
 
         distance[start] = 0;
         queue.Enqueue(start);
+        details.Add($"{start}: расстояние 0, путь: {start}");
 
         while (queue.Count > 0)
         {
             string current = queue.Dequeue();
 
+            yield return new AlgorithmStep(AlgorithmStepType.VisitVertex, vertexId: current);
+
             foreach (string neighbour in vertices[current].Neighbours.Keys)
             {
+                yield return new AlgorithmStep(AlgorithmStepType.ExamineEdge, fromId: current, toId: neighbour);
+
                 if (distance[neighbour] != -1)
                     continue;
 
                 distance[neighbour] = distance[current] + 1;
                 previous[neighbour] = current;
                 queue.Enqueue(neighbour);
+
+                var path = new List<string>();
+                string pathVertex = neighbour;
+
+                while (pathVertex != null)
+                {
+                    path.Add(pathVertex);
+                    pathVertex = previous[pathVertex];
+                }
+
+                path.Reverse();
+                details.Add($"{neighbour}: расстояние {distance[neighbour]}, путь: {string.Join(" -> ", path)}");
+
+                yield return new AlgorithmStep(AlgorithmStepType.DiscoverVertex, vertexId: neighbour, fromId: current, toId: neighbour);
             }
         }
 
-        var results = new List<PathResult>();
-
-        foreach (string destination in vertices.Keys.OrderBy(id => id))
+        foreach (string vertex in vertices.Keys)
         {
-            if (destination == start)
-                continue;
-
-            if (distance[destination] == -1)
-            {
-                results.Add(new PathResult(destination, null, -1));
-                continue;
-            }
-
-            var path = new List<string>();
-            string current = destination;
-
-            while (current != null)
-            {
-                path.Add(current);
-                current = previous[current];
-            }
-
-            path.Reverse();
-            results.Add(new PathResult(destination, path, distance[destination]));
+            if (distance[vertex] == -1)
+                details.Add($"{vertex}: недостижима");
         }
 
-        return results;
+        var result = new AlgorithmResult("Поиск кратчайших путей (BFS)", $"Начальная вершина: {start}", details);
+        yield return new AlgorithmStep(AlgorithmStepType.Complete, description: "Алгоритм завершён.", result: result);
     }
 
     public List<string> GetShortestCycle(string start)
