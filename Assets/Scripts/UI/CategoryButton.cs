@@ -18,13 +18,15 @@ public class CategoryButton : MonoBehaviour
         });
     }
 
-    private void Hide()
+    public void Hide()
     {
-        Content.gameObject.SetActive(false);
+        if (Content.gameObject.activeSelf)
+            Content.gameObject.SetActive(false);
     }
 
     private void Show()
     {
         Content.gameObject.SetActive(true);
+        transform.parent.GetComponent<CategoryListController>().Open(this);
     }
 }

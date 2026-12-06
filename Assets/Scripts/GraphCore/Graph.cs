@@ -360,7 +360,7 @@ public class Graph
         yield return new AlgorithmStep(AlgorithmStepType.Complete, description: "Алгоритм завершён.", result: result);
     }
 
-    public List<string> GetShortestCycle(string start)
+    public IEnumerable<AlgorithmStep> GetShortestCycleSteps(string start)
     {
         if (!IsDirected)
             throw new InvalidOperationException("Поиск цикла предназначен для ориентированного графа.");
@@ -372,16 +372,34 @@ public class Graph
         var path = new List<string> { start };
         var visited = new HashSet<string> { start };
 
+        var details = new List<string>();
+
+        var pendingSteps = new List<AlgorithmStep>
+        {
+            new(AlgorithmStepType.VisitVertex, vertexId: start)
+        };
+
         void DFS(string current)
         {
             foreach (string neighbour in vertices[current].Neighbours.Keys)
             {
+                // Рассматриваем ребро
+                pendingSteps.Add(new AlgorithmStep(AlgorithmStepType.ExamineEdge, fromId: current, toId: neighbour));
+
                 if (neighbour == start)
                 {
                     var cycle = new List<string>(path) { start };
 
                     if (shortestCycle == null || cycle.Count < shortestCycle.Count)
+                    {
                         shortestCycle = cycle;
+                        details.Clear();
+                        details.Add($"Цикл: {string.Join(" -> ", cycle)}");
+                        details.Add($"Длина: {cycle.Count - 1} дуг");
+
+                        pendingSteps.Add(new AlgorithmStep(AlgorithmStepType.DiscoverVertex, vertexId: start,
+                            fromId: current, toId: start, description: "Найден цикл."));
+                    }
 
                     continue;
                 }
@@ -393,17 +411,32 @@ public class Graph
                     continue;
 
                 path.Add(neighbour);
+
+                pendingSteps.Add(new AlgorithmStep(AlgorithmStepType.DiscoverVertex, vertexId: neighbour, fromId: current, toId: neighbour));
+
                 DFS(neighbour);
+
                 path.RemoveAt(path.Count - 1);
                 visited.Remove(neighbour);
+
+                pendingSteps.Add(new AlgorithmStep(AlgorithmStepType.Backtrack, vertexId: current, description: $"Возврат к вершине {current}."));
             }
         }
 
         DFS(start);
-        return shortestCycle;
+
+        if (shortestCycle == null)
+            details.Add("Цикл, содержащий начальную вершину, не найден.");
+
+        var result = new AlgorithmResult("Поиск кратчайшего цикла", $"Начальная вершина: {start}", details);
+
+        foreach (AlgorithmStep step in pendingSteps)
+            yield return step;
+
+        yield return new AlgorithmStep(AlgorithmStepType.Complete, description: "Поиск цикла завершён.", result: result);
     }
 
-    public MinimumSpanningTreeResult GetMinimumSpanningTreeKruskal()
+    public IEnumerable<AlgorithmStep> GetMinimumSpanningTreeKruskalSteps()
     {
         if (IsDirected)
             throw new InvalidOperationException("Алгоритм Краскала предназначен для неориентированного графа.");
@@ -433,7 +466,6 @@ public class Graph
 
         edges.Sort((a, b) => a.Weight.CompareTo(b.Weight));
 
-        // DSU: каждая вершина изначально образует свою компоненту
         var parent = vertexIds.ToDictionary(v => v, v => v);
         var rank = vertexIds.ToDictionary(v => v, _ => 0);
 
@@ -471,23 +503,42 @@ public class Graph
 
         foreach (SpanningTreeEdge edge in edges)
         {
-            // Ребро добавляется, только если соединяет две разные компоненты связности
+            yield return new AlgorithmStep(AlgorithmStepType.ExamineEdge, fromId: edge.From, toId: edge.To, weight: edge.Weight);
+
             if (!Union(edge.From, edge.To))
+            {
+                yield return new AlgorithmStep(AlgorithmStepType.RejectEdge, fromId: edge.From, toId: edge.To,
+                    weight: edge.Weight, description: $"Ребро {edge.From} - {edge.To} отклонено: образуется цикл."
+                );
+
                 continue;
+            }
 
             resultEdges.Add(edge);
             totalWeight += edge.Weight;
+
+            yield return new AlgorithmStep(AlgorithmStepType.AcceptEdge, fromId: edge.From, toId: edge.To,
+                weight: edge.Weight, description: $"Ребро {edge.From} - {edge.To} принято в остов.");
 
             if (resultEdges.Count == vertexIds.Count - 1)
                 break;
         }
 
         bool isConnected = vertexIds.Count == 0 || resultEdges.Count == vertexIds.Count - 1;
+        var mstResult = new MinimumSpanningTreeResult(resultEdges, totalWeight, isConnected);
+        var details = new List<string>();
 
-        return new MinimumSpanningTreeResult(resultEdges, totalWeight, isConnected);
+        foreach (SpanningTreeEdge edge in resultEdges)
+            details.Add($"{edge.From} - {edge.To}: {edge.Weight}");
+
+        details.Add($"Суммарный вес: {totalWeight}");
+        details.Add(isConnected ? "Граф связный." : "Граф несвязный. Построен минимальный остовный лес.");
+
+        var result = new AlgorithmResult("Алгоритм Краскала", "Минимальное остовное дерево", details);
+        yield return new AlgorithmStep(AlgorithmStepType.Complete, description: "Построение завершено.", result: result);
     }
 
-    public List<ShortestDistanceResult> GetShortestDistancesDijkstra(string start)
+    public IEnumerable<AlgorithmStep> GetShortestDistancesDijkstraSteps(string start)
     {
         if (!IsWeighted)
             throw new InvalidOperationException("Алгоритм Дейкстры требует взвешенного графа.");
@@ -508,6 +559,7 @@ public class Graph
         }
 
         var distance = vertices.Keys.ToDictionary(vertex => vertex, _ => double.PositiveInfinity);
+        var previous = vertices.Keys.ToDictionary(vertex => vertex, _ => (string)null);
         var visited = new HashSet<string>();
 
         distance[start] = 0;
@@ -526,43 +578,75 @@ public class Graph
                 }
             }
 
-            // Остались только недостижимые вершины.
             if (current == null)
                 break;
 
             visited.Add(current);
+
+            yield return new AlgorithmStep(AlgorithmStepType.FinalizeVertex, vertexId: current,
+                distance: distance[current], description: $"Зафиксировано расстояние до {current}: {distance[current]}.");
 
             foreach (var pair in vertices[current].Neighbours)
             {
                 string neighbour = pair.Key;
                 Edge edge = pair.Value;
 
+                yield return new AlgorithmStep(
+                    AlgorithmStepType.ExamineEdge,
+                    fromId: current,
+                    toId: neighbour,
+                    weight: edge.Weight.Value
+                );
+
                 if (visited.Contains(neighbour))
                     continue;
 
-                double newDistance = distance[current] + edge.Weight!.Value;
+                double newDistance = distance[current] + edge.Weight.Value;
 
-                if (newDistance < distance[neighbour])
-                    distance[neighbour] = newDistance;
+                if (newDistance >= distance[neighbour])
+                    continue;
+
+                distance[neighbour] = newDistance;
+                previous[neighbour] = current;
+
+                yield return new AlgorithmStep(AlgorithmStepType.RelaxEdge, fromId: current, toId: neighbour,
+                    weight: edge.Weight.Value, distance: newDistance, description: $"Обновлено расстояние до {neighbour}: {newDistance}."
+                );
             }
         }
 
-        var results = new List<ShortestDistanceResult>();
+        var details = new List<string>();
 
         foreach (string vertex in vertices.Keys.OrderBy(id => id))
         {
             if (vertex == start)
                 continue;
 
-            double d = distance[vertex];
+            if (double.IsPositiveInfinity(distance[vertex]))
+            {
+                details.Add($"{vertex}: недостижима");
+                continue;
+            }
 
-            results.Add(new ShortestDistanceResult(vertex, double.IsPositiveInfinity(d) ? null : d));
+            var path = new List<string>();
+            string current = vertex;
+
+            while (current != null)
+            {
+                path.Add(current);
+                current = previous[current];
+            }
+
+            path.Reverse();
+            details.Add($"{vertex}: расстояние {distance[vertex]}, путь: {string.Join(" -> ", path)}");
         }
 
-        return results;
+        var result = new AlgorithmResult("Алгоритм Дейкстры", $"Начальная вершина: {start}", details);
+
+        yield return new AlgorithmStep(AlgorithmStepType.Complete, description: "Алгоритм завершён.", result: result);
     }
 
-    public WeightedPathResult GetShortestPathBellmanFord(string start, string finish)
+    public IEnumerable<AlgorithmStep> GetShortestPathBellmanFordSteps(string start, string finish)
     {
         if (!IsWeighted)
             throw new InvalidOperationException("Алгоритм Беллмана-Форда требует взвешенного графа.");
@@ -583,7 +667,7 @@ public class Graph
                     throw new InvalidOperationException("У одного из рёбер не задан вес.");
 
                 if (double.IsNaN(edge.Weight.Value) || double.IsInfinity(edge.Weight.Value))
-                    throw new InvalidOperationException("Алгоритм Беллмана–Форда требует конечных весов рёбер.");
+                    throw new InvalidOperationException("Алгоритм Беллмана-Форда требует конечных весов рёбер.");
             }
         }
 
@@ -592,7 +676,6 @@ public class Graph
 
         distance[start] = 0;
 
-        // Релаксация всех рёбер
         for (int iteration = 0; iteration < vertexIds.Count - 1; iteration++)
         {
             bool changed = false;
@@ -605,7 +688,12 @@ public class Graph
                 foreach (var pair in vertices[from].Neighbours)
                 {
                     string to = pair.Key;
-                    double weight = pair.Value.Weight!.Value;
+                    double weight = pair.Value.Weight.Value;
+
+                    yield return new AlgorithmStep(AlgorithmStepType.ExamineEdge, fromId: from, toId: to, weight: weight,
+                        description: $"Итерация {iteration + 1}: проверка ребра {from} -> {to}."
+                    );
+
                     double newDistance = distance[from] + weight;
 
                     if (newDistance >= distance[to])
@@ -614,6 +702,10 @@ public class Graph
                     distance[to] = newDistance;
                     previous[to] = from;
                     changed = true;
+
+                    yield return new AlgorithmStep(AlgorithmStepType.RelaxEdge, fromId: from, toId: to, weight: weight,
+                        distance: newDistance, description: $"Обновлено расстояние до {to}: {newDistance}."
+                    );
                 }
             }
 
@@ -629,7 +721,11 @@ public class Graph
             foreach (var pair in vertices[from].Neighbours)
             {
                 string to = pair.Key;
-                double weight = pair.Value.Weight!.Value;
+                double weight = pair.Value.Weight.Value;
+
+                yield return new AlgorithmStep(AlgorithmStepType.ExamineEdge, fromId: from, toId: to, weight: weight,
+                    description: $"Проверка отрицательного цикла: {from} -> {to}."
+                );
 
                 if (distance[from] + weight < distance[to])
                     throw new InvalidOperationException("Граф содержит цикл отрицательного веса.");
@@ -637,7 +733,12 @@ public class Graph
         }
 
         if (double.IsPositiveInfinity(distance[finish]))
-            return new WeightedPathResult(null, null);
+        {
+            var result = new AlgorithmResult("Алгоритм Беллмана-Форда", $"Путь из {start} в {finish} не существует.");
+
+            yield return new AlgorithmStep(AlgorithmStepType.Complete, description: "Алгоритм завершён.", result: result);
+            yield break;
+        }
 
         var path = new List<string>();
         string current = finish;
@@ -650,10 +751,13 @@ public class Graph
 
         path.Reverse();
 
-        return new WeightedPathResult(path, distance[finish]);
+        var details = new List<string> { $"Путь: {string.Join(" -> ", path)}", $"Общий вес: {distance[finish]}" };
+
+        var finalResult = new AlgorithmResult("Алгоритм Беллмана-Форда", $"Кратчайший путь из {start} в {finish}", details);
+        yield return new AlgorithmStep(AlgorithmStepType.Complete, description: "Алгоритм завершён.", result: finalResult);
     }
 
-    public List<string> GetNPeripheryFloyd(string start, double n)
+    public IEnumerable<AlgorithmStep> GetNPeripheryFloydSteps(string start, double n)
     {
         if (!IsWeighted)
             throw new InvalidOperationException("Алгоритм Флойда требует взвешенного графа.");
@@ -669,6 +773,7 @@ public class Graph
         var index = vertexIds.Select((id, i) => (id, i)).ToDictionary(p => p.id, p => p.i);
 
         var distance = new double[count, count];
+
         for (int i = 0; i < count; i++)
         {
             for (int j = 0; j < count; j++)
@@ -687,7 +792,6 @@ public class Graph
                 if (double.IsNaN(edge.Weight.Value) || double.IsInfinity(edge.Weight.Value))
                     throw new InvalidOperationException("Алгоритм Флойда требует конечных весов рёбер.");
 
-                // При параллельных рёбрах оставляем минимальное
                 int fromIndex = index[from];
                 int toIndex = index[pair.Key];
 
@@ -708,10 +812,20 @@ public class Graph
                     if (double.IsPositiveInfinity(distance[k, j]))
                         continue;
 
+                    yield return new AlgorithmStep(AlgorithmStepType.ExamineEdge, fromId: vertexIds[i], toId: vertexIds[j],
+                        description: $"Проверка пути {vertexIds[i]} -> {vertexIds[k]} -> {vertexIds[j]}."
+                    );
+
                     double throughK = distance[i, k] + distance[k, j];
 
-                    if (throughK < distance[i, j])
-                        distance[i, j] = throughK;
+                    if (throughK >= distance[i, j])
+                        continue;
+
+                    distance[i, j] = throughK;
+
+                    yield return new AlgorithmStep(AlgorithmStepType.RelaxEdge, fromId: vertexIds[i], toId: vertexIds[j], distance: throughK,
+                        description: $"Найден более короткий путь через {vertexIds[k]}: {throughK}."
+                    );
                 }
             }
         }
@@ -723,7 +837,7 @@ public class Graph
         }
 
         int startIndex = index[start];
-        var result = new List<string>();
+        var resultVertices = new List<string>();
 
         foreach (string vertex in vertexIds)
         {
@@ -732,12 +846,17 @@ public class Graph
 
             double d = distance[startIndex, index[vertex]];
 
-            // Недостижимые вершины попадают в периферию
             if (double.IsPositiveInfinity(d) || d > n)
-                result.Add(vertex);
+                resultVertices.Add(vertex);
         }
 
-        return result;
+        var details = new List<string>();
+
+        foreach (string vertex in resultVertices)
+            details.Add(vertex);
+
+        var result = new AlgorithmResult("N-периферия (алгоритм Флойда)", $"Начальная вершина: {start}, порог N: {n}", details);
+        yield return new AlgorithmStep(AlgorithmStepType.Complete, description: "Алгоритм Флойда завершён.", result: result);
     }
 
     #endregion
@@ -868,7 +987,7 @@ public class Graph
 
     #region Flow
 
-    public MaxFlowResult GetMaxFlowDinic(string source, string sink)
+    public IEnumerable<AlgorithmStep> GetMaxFlowDinicSteps(string source, string sink)
     {
         if (!IsDirected)
             throw new InvalidOperationException("Алгоритм максимального потока требует ориентированного графа.");
@@ -890,6 +1009,7 @@ public class Graph
         int count = vertexIds.Count;
 
         var capacity = new Dictionary<(string From, string To), double>();
+
         foreach (string from in vertexIds)
         {
             foreach (var pair in vertices[from].Neighbours)
@@ -910,12 +1030,11 @@ public class Graph
             }
         }
 
-        // Поток по каждой паре
         var flow = new Dictionary<(string From, string To), double>();
+
         foreach (var key in capacity.Keys)
             flow[key] = 0;
 
-        // Остаточная пропускная способность
         double Residual(string from, string to)
         {
             double forward = capacity.GetValueOrDefault((from, to), 0) - flow.GetValueOrDefault((from, to), 0);
@@ -923,8 +1042,27 @@ public class Graph
             return forward + backward;
         }
 
-        // Уровни вершин в слоистой сети
+        void UpdateFlow(string from, string to, double sent)
+        {
+            double backward = flow.GetValueOrDefault((to, from), 0);
+
+            if (backward >= sent)
+            {
+                flow[(to, from)] = backward - sent;
+            }
+            else
+            {
+                double remaining = sent - backward;
+
+                if (backward > 0)
+                    flow[(to, from)] = 0;
+
+                flow[(from, to)] = flow.GetValueOrDefault((from, to), 0) + remaining;
+            }
+        }
+
         var level = new int[count];
+
         bool BuildLevelGraph()
         {
             Array.Fill(level, -1);
@@ -953,83 +1091,118 @@ public class Graph
             return level[index[sink]] != -1;
         }
 
-        // Итераторы по исходящим рёбрам для DFS
         var nextEdge = new int[count];
-
-        // Поиск блокирующего потока
-        double SendFlow(string current, double pushed)
-        {
-            if (current == sink)
-                return pushed;
-
-            while (nextEdge[index[current]] < count)
-            {
-                string neighbour = vertexIds[nextEdge[index[current]]];
-
-                if (level[index[neighbour]] != level[index[current]] + 1)
-                {
-                    nextEdge[index[current]]++;
-                    continue;
-                }
-
-                double residual = Residual(current, neighbour);
-
-                if (residual <= 0)
-                {
-                    nextEdge[index[current]]++;
-                    continue;
-                }
-
-                double sent = SendFlow(neighbour, Math.Min(pushed, residual));
-
-                if (sent <= 0)
-                {
-                    nextEdge[index[current]]++;
-                    continue;
-                }
-
-                // Обновляем поток с учётом возможного обратного
-                double backward = flow.GetValueOrDefault((neighbour, current), 0);
-
-                if (backward >= sent)
-                {
-                    flow[(neighbour, current)] = backward - sent;
-                }
-                else
-                {
-                    double remaining = sent - backward;
-
-                    if (backward > 0)
-                        flow[(neighbour, current)] = 0;
-
-                    flow[(current, neighbour)] = flow.GetValueOrDefault((current, neighbour), 0) + remaining;
-                }
-
-                return sent;
-            }
-
-            return 0;
-        }
-
         double maxFlow = 0;
 
-        // Основной цикл Диница
+        yield return new AlgorithmStep(AlgorithmStepType.VisitVertex, vertexId: source,
+            description: $"Начало поиска максимального потока. Исток: {source}, сток: {sink}.");
+
         while (BuildLevelGraph())
         {
             Array.Fill(nextEdge, 0);
 
+            yield return new AlgorithmStep(AlgorithmStepType.VisitVertex, vertexId: source,
+                description: "Построена слоистая сеть. Начинается поиск блокирующего потока.");
+
             while (true)
             {
-                double pushed = SendFlow(source, double.PositiveInfinity);
+                var path = new List<string> { source };
+                var pathEdges = new List<(string From, string To)>();
 
-                if (pushed <= 0)
+                // Поиск увеличивающего пути в слоистой сети
+                while (path.Count > 0 && path[path.Count - 1] != sink)
+                {
+                    string current = path[path.Count - 1];
+                    int currentIndex = index[current];
+                    bool found = false;
+
+                    while (nextEdge[currentIndex] < count)
+                    {
+                        string neighbour = vertexIds[nextEdge[currentIndex]];
+
+                        if (level[index[neighbour]] != level[currentIndex] + 1 ||
+                            Residual(current, neighbour) <= 0)
+                        {
+                            yield return new AlgorithmStep(
+                                AlgorithmStepType.ExamineEdge,
+                                fromId: current,
+                                toId: neighbour,
+                                weight: capacity.GetValueOrDefault((current, neighbour), 0),
+                                description: $"Ребро {current} - {neighbour} не может быть использовано в текущем пути.");
+
+                            nextEdge[currentIndex]++;
+                            continue;
+                        }
+
+                        yield return new AlgorithmStep(
+                            AlgorithmStepType.ExamineEdge,
+                            fromId: current,
+                            toId: neighbour,
+                            weight: capacity.GetValueOrDefault((current, neighbour), 0),
+                            description: $"Рассматривается остаточная пропускная способность {current} - {neighbour}: {Residual(current, neighbour)}.");
+
+                        pathEdges.Add((current, neighbour));
+                        path.Add(neighbour);
+                        found = true;
+
+                        yield return new AlgorithmStep(
+                            AlgorithmStepType.VisitVertex,
+                            vertexId: neighbour,
+                            description: $"Переход к вершине {neighbour}.");
+
+                        break;
+                    }
+
+                    if (found)
+                        continue;
+
+                    // Возврат, если продолжение пути невозможно
+                    path.RemoveAt(path.Count - 1);
+
+                    if (pathEdges.Count > 0)
+                        pathEdges.RemoveAt(pathEdges.Count - 1);
+
+                    if (path.Count > 0)
+                        nextEdge[index[path[path.Count - 1]]]++;
+                }
+
+                if (path.Count == 0)
                     break;
 
+                // Вычисление пропускной способности найденного пути
+                double pushed = double.PositiveInfinity;
+
+                foreach (var edge in pathEdges)
+                    pushed = Math.Min(pushed, Residual(edge.From, edge.To));
+
+                if (pushed <= 0 || double.IsInfinity(pushed))
+                    break;
+
+                // Увеличение потока вдоль найденного пути
+                foreach (var edge in pathEdges)
+                {
+                    UpdateFlow(edge.From, edge.To, pushed);
+                    maxFlow += 0;
+
+                    yield return new AlgorithmStep(
+                        AlgorithmStepType.RelaxEdge,
+                        fromId: edge.From,
+                        toId: edge.To,
+                        weight: capacity.GetValueOrDefault((edge.From, edge.To), 0),
+                        distance: flow.GetValueOrDefault((edge.From, edge.To), 0),
+                        description: $"Поток по ребру {edge.From} - {edge.To} увеличен. Добавлено: {pushed}, текущий поток: {flow.GetValueOrDefault((edge.From, edge.To), 0)}.");
+                }
+
                 maxFlow += pushed;
+
+                yield return new AlgorithmStep(
+                    AlgorithmStepType.VisitVertex,
+                    vertexId: sink,
+                    description: $"Найден увеличивающий путь. Величина добавленного потока: {pushed}. Общий поток: {maxFlow}.");
             }
         }
 
-        // Минимальный разрез
+        // Поиск вершин, достижимых из истока в остаточной сети
         var reachable = new HashSet<string> { source };
         var reachQueue = new Queue<string>();
         reachQueue.Enqueue(source);
@@ -1064,7 +1237,28 @@ public class Graph
         List<string> minCutSource = reachable.OrderBy(id => id).ToList();
         List<string> minCutSink = vertexIds.Where(id => !reachable.Contains(id)).ToList();
 
-        return new MaxFlowResult(maxFlow, edges, minCutSource, minCutSink);
+        var details = new List<string>
+        {
+            $"Исток: {source}",
+            $"Сток: {sink}",
+            $"Максимальный поток: {maxFlow}",
+            $"Вершины первой части минимального разреза: {string.Join(", ", minCutSource)}",
+            $"Вершины второй части минимального разреза: {string.Join(", ", minCutSink)}",
+            "Потоки по рёбрам:"
+        };
+
+        foreach (FlowEdge edge in edges)
+            details.Add($"{edge.From} -> {edge.To}: {edge.Flow} / {edge.Capacity}");
+
+        var result = new AlgorithmResult(
+            "Алгоритм Диница",
+            $"Максимальный поток равен {maxFlow}. Найден минимальный разрез.",
+            details);
+
+        yield return new AlgorithmStep(
+            AlgorithmStepType.Complete,
+            result: result,
+            description: "Алгоритм Диница завершён.");
     }
 
     #endregion

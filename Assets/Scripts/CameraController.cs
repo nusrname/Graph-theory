@@ -1,5 +1,8 @@
+using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
+using UnityEngine.UI;
 
 [RequireComponent(typeof(Camera))]
 public class CameraController : MonoBehaviour
@@ -27,6 +30,30 @@ public class CameraController : MonoBehaviour
         HandleZoom();
     }
 
+    private bool IsPointerOverUI()
+    {
+        if (EventSystem.current == null || Mouse.current == null)
+            return false;
+
+        PointerEventData eventData = new(EventSystem.current)
+        {
+            position = Mouse.current.position.ReadValue()
+        };
+
+        var results = new System.Collections.Generic.List<RaycastResult>();
+        EventSystem.current.RaycastAll(eventData, results);
+
+        foreach (RaycastResult result in results)
+        {
+            if (result.gameObject.GetComponentInParent<Slider>() != null ||
+                result.gameObject.GetComponentInParent<Scrollbar>() != null ||
+                result.gameObject.GetComponentInParent<TMP_InputField>() != null)
+                return true;
+        }
+
+        return false;
+    }
+
     private void HandleMovement()
     {
         if (Mouse.current == null)
@@ -34,6 +61,12 @@ public class CameraController : MonoBehaviour
 
         if (Mouse.current.leftButton.wasPressedThisFrame)
         {
+            if (IsPointerOverUI())
+            {
+                isPanning = false;
+                return;
+            }
+
             Vector2 mousePosition = Mouse.current.position.ReadValue();
             Vector3 screenPosition = new(mousePosition.x, mousePosition.y, -cam.transform.position.z);
             Vector3 worldPosition = cam.ScreenToWorldPoint(screenPosition);
@@ -48,6 +81,12 @@ public class CameraController : MonoBehaviour
         if (!isPanning || !Mouse.current.leftButton.isPressed)
             return;
 
+        if (IsPointerOverUI())
+        {
+            isPanning = false;
+            return;
+        }
+
         Vector2 currentMousePosition = Mouse.current.position.ReadValue();
         Vector2 delta = currentMousePosition - (Vector2)previousMousePosition;
 
@@ -60,7 +99,7 @@ public class CameraController : MonoBehaviour
 
     private void HandleZoom()
     {
-        if (Mouse.current == null)
+        if (Mouse.current == null || IsPointerOverUI())
             return;
 
         float scroll = Mouse.current.scroll.ReadValue().y;
